@@ -52,6 +52,35 @@ class ReportTest extends TestCase
         $this->assertSame(0.0, (float) $response->viewData('avgDays'));
     }
 
+    public function test_active_technicians_are_counted_by_assigned_requests(): void
+    {
+        $assigned = User::factory()->serviser()->create();
+        User::factory()->serviser()->create(); // never assigned to anything
+        $client = User::factory()->create();
+
+        ServiceRequest::factory()->create([
+            'user_id' => $client->id,
+            'serviser_id' => $assigned->id,
+            'created_at' => '2026-01-10 08:00:00',
+        ]);
+
+        $response = $this->reportFor();
+
+        $this->assertSame(1, $response->viewData('activeServisers'));
+    }
+
+    public function test_technician_who_only_created_requests_is_not_counted(): void
+    {
+        // A technician that happens to own a request as a client (user_id) was
+        // counted by the old relation; assignment is what matters.
+        $technician = User::factory()->serviser()->create();
+        ServiceRequest::factory()->create(['user_id' => $technician->id]);
+
+        $response = $this->reportFor();
+
+        $this->assertSame(0, $response->viewData('activeServisers'));
+    }
+
     public function test_most_used_parts_are_listed(): void
     {
         $part = Part::factory()->create();

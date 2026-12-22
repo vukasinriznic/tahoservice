@@ -19,7 +19,7 @@ class ReportController extends Controller
         $totalServices    = $query->count();
         $completedRepairs = (clone $query)->where('status', 'zavrseno')->count();
         $activeServisers  = User::where('role', 'serviser')
-                                ->whereHas('serviceRequests')
+                                ->whereHas('assignedServiceRequests')
                                 ->count();
 
         // Prosecno vreme obrade u danima. Razlika se racuna u PHP-u (kalendarski

@@ -56,4 +56,12 @@ class User extends Authenticatable
     {
         return $this->hasMany(ServiceRequest::class);
     }
+
+    /**
+     * Requests this user handles as a technician (service_requests.serviser_id).
+     */
+    public function assignedServiceRequests()
+    {
+        return $this->hasMany(ServiceRequest::class, 'serviser_id');
+    }
 }
