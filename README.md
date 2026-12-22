@@ -193,6 +193,65 @@ stateDiagram-v2
 
 The `status` enum also contains `u_popravci` (in repair), but no code path sets it. The status names are the ones in the migration; `draft.yaml` still lists an older set.
 
+## Roles and permissions
+
+Access is enforced per route group in `routes/web.php` with the `auth` middleware plus a `role:` middleware (alias for `App\Http\Middleware\CheckRole`). An unauthenticated request is redirected to `/login`; an authenticated user with the wrong role gets HTTP 403. There are no policies or gates, and the only row-level filter is in `ServiceRequestController@index`, which limits clients to their own requests.
+
+| Capability | Client | Technician | Administrator |
+|---|---|---|---|
+| Book a service request | Yes | No | No |
+| List service requests | Own only | All | All |
+| Open a service request | Yes (any ID, see note) | Yes | Yes |
+| Record diagnostics | No | Yes | No |
+| Record and view repairs | No | Yes | No |
+| View parts inventory | Route allows it (no link in the client menu) | Yes (read-only) | Yes |
+| Create, edit, delete parts | No | No | Yes |
+| Manage users and roles | No | No | Yes |
+| View reports | No | No | Yes |
+| Edit own profile and password | Yes | Yes | Yes |
+
+Note: `ServiceRequestController@show` does not check that the request belongs to the client who opens it. Role changes are only possible through the administrator's user management; self-registration always assigns `klijent`.
+
+## Routes
+
+The application has no JSON API. Every route returns a rendered page or a redirect. Browser forms rely on Laravel's CSRF protection.
+
+| Method | Path | Access | Description |
+|---|---|---|---|
+| GET | `/health` | Public | Runs `select 1`; returns `ok` (200) or `db unavailable` (503) |
+| GET | `/up` | Public | Laravel's built-in health check |
+| GET | `/` | Public | Redirects to the user's dashboard, or to `/login` when logged out |
+| GET, POST | `/register` | Guest | Client registration |
+| GET, POST | `/login` | Guest | Login, redirects to the role's dashboard |
+| GET, POST | `/forgot-password` | Guest | Request a password reset link |
+| GET, POST | `/reset-password/{token}`, `/reset-password` | Guest | Reset the password |
+| POST | `/logout` | Authenticated | Log out |
+| GET, POST | `/verify-email`, `/verify-email/{id}/{hash}`, `/email/verification-notification` | Authenticated | Breeze email-verification routes (verification is not enforced) |
+| GET, POST | `/confirm-password` | Authenticated | Breeze password confirmation |
+| PUT | `/password` | Authenticated | Breeze password update (the profile page uses `/profile/password`) |
+| GET | `/service-requests` | Any role | Own requests for clients, all requests for staff; `?status=` filter, 10 per page |
+| GET | `/service-requests/{id}` | Any role | Request details |
+| GET | `/parts` | Any role | Inventory list; `?search=` matches name or code |
+| GET, PUT | `/profile` | Any role | View and update own profile |
+| PUT | `/profile/password` | Any role | Change own password (requires the current one) |
+| GET | `/locale/{sr\|en}` | Any role | Stores the locale in the session; any other value returns 400 |
+| GET | `/dashboard/klijent` | Client | Client dashboard |
+| GET, POST | `/service-requests/create`, `/service-requests` | Client | Book a service request |
+| GET | `/dashboard/serviser` | Technician | Technician dashboard |
+| GET | `/diagnostics` | Technician | Diagnostics of requests awaiting repair |
+| GET | `/diagnostics/{serviceRequest}/create` | Technician | Diagnostic form for a request |
+| POST | `/diagnostics` | Technician | Save diagnostic, set status, assign technician |
+| GET | `/repairs`, `/repairs/{repair}` | Technician | Repair list and details |
+| GET | `/repairs/{serviceRequest}/create` | Technician | Repair form for a request |
+| POST | `/repairs` | Technician | Save repair, decrement stock, set status to `zavrseno` |
+| GET | `/dashboard/admin` | Administrator | Administrator dashboard |
+| GET, POST | `/parts/create`, `/parts` | Administrator | Create a part |
+| GET, PUT/PATCH, DELETE | `/parts/{part}/edit`, `/parts/{part}` | Administrator | Edit, update and delete a part |
+| GET | `/users` | Administrator | User list; `?search=` matches name, surname or email |
+| GET, POST | `/users/create`, `/users` | Administrator | Create a user |
+| GET, PUT/PATCH, DELETE | `/users/{user}/edit`, `/users/{user}` | Administrator | Edit, update and delete a user |
+| GET | `/reports` | Administrator | Reports; `?date_from=` and `?date_to=` |
+
 <!-- NEXT -->
 
 ## Author
