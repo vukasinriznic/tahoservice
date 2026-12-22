@@ -83,6 +83,14 @@ class ServiceRequestController extends Controller
 
     public function show(ServiceRequest $serviceRequest)
     {
+        $user = auth()->user();
+
+        // Klijent sme da otvori samo svoj zahtev; serviser i administrator sve.
+        abort_unless(
+            $user->isServiser() || $user->isAdmin() || $serviceRequest->user_id === $user->id,
+            403
+        );
+
         $serviceRequest->load('vehicle', 'user', 'serviser');
         return view('service-requests.show', compact('serviceRequest'));
     }
