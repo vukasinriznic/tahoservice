@@ -69,6 +69,130 @@ draft.yaml                Blueprint draft (out of date, see Known limitations)
 .github/workflows/        keep-alive.yml
 ```
 
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Browser"] -->|HTTPS| R["Render web service<br/>Docker image, php -S on :8000"]
+    subgraph App["Laravel 12 application"]
+        RT["routes/web.php"] --> MW["auth + role middleware<br/>CheckRole"]
+        MW --> C["Controllers"]
+        C --> M["Eloquent models"]
+        C --> V["Blade views"]
+    end
+    R --> RT
+    M --> DB[("PostgreSQL<br/>Supabase")]
+    GH["GitHub Actions<br/>keep-alive.yml"] -->|"GET /health every 5 min"| R
+```
+
+It is a conventional server-rendered MVC application: a request goes through the route group's `auth` and `role:` middleware, then a controller that validates inline and reads or writes through Eloquent, and returns a Blade view. There is no service layer, no policies and no JSON API (`routes/api.php` is empty).
+
+`GET /health` runs `select 1` and returns 503 when the database is unreachable. The keep-alive workflow calls it so the request also touches the database (the comment in `routes/web.php` says this is to stop the free Supabase project from pausing). Laravel's built-in `/up` endpoint is enabled as well.
+
+Locally the same application runs with `php artisan serve` against a local MariaDB/MySQL server instead of Render and Supabase.
+
+## Data model
+
+Domain tables, taken from the migrations in `database/migrations/`:
+
+| Table | Purpose | Notable columns |
+|---|---|---|
+| `users` | All accounts | `email` (unique), `role` enum `klijent`/`serviser`/`administrator` (default `klijent`), `phone` (nullable) |
+| `vehicles` | A client's vehicles | `user_id` (FK), `registration`, `brand`, `model` (nullable) |
+| `service_requests` | A booked service | `user_id` (client), `vehicle_id`, `serviser_id` (nullable, FK to `users`), `tachograph_type` enum `analogni`/`digitalni`, `desired_date`, `status` |
+| `diagnostics` | Diagnostic result for a request | `service_request_id` (FK), `problem_description`, `diagnostic_results`, `recommended_work` (nullable) |
+| `repairs` | Repair record for a request | `service_request_id` (FK), `work_done`, `seal_number` (nullable), `pdf_path` (nullable, unused) |
+| `parts` | Spare parts inventory | `code` (unique), `name`, `supplier` (nullable), `quantity` (default 0) |
+| `repair_parts` | Parts used in a repair | `repair_id` (FK), `part_id` (FK), `quantity_used` |
+
+Laravel's own tables are also created: `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches` and `failed_jobs`.
+
+```mermaid
+erDiagram
+    users ||--o{ vehicles : "owns"
+    users ||--o{ service_requests : "books as client"
+    users |o--o{ service_requests : "handles as technician"
+    vehicles ||--o{ service_requests : "is serviced in"
+    service_requests ||--o{ diagnostics : "has"
+    service_requests ||--o{ repairs : "has"
+    repairs ||--o{ repair_parts : "uses"
+    parts ||--o{ repair_parts : "is used in"
+
+    users {
+        bigint id PK
+        string name
+        string surname
+        string email UK
+        string password
+        string phone
+        enum role
+    }
+    vehicles {
+        bigint id PK
+        bigint user_id FK
+        string registration
+        string brand
+        string model
+    }
+    service_requests {
+        bigint id PK
+        bigint user_id FK
+        bigint vehicle_id FK
+        bigint serviser_id FK
+        enum tachograph_type
+        text description
+        datetime desired_date
+        string phone
+        enum status
+    }
+    diagnostics {
+        bigint id PK
+        bigint service_request_id FK
+        text problem_description
+        text diagnostic_results
+        text recommended_work
+    }
+    repairs {
+        bigint id PK
+        bigint service_request_id FK
+        text work_done
+        string seal_number
+        string pdf_path
+    }
+    parts {
+        bigint id PK
+        string name
+        string code UK
+        string supplier
+        int quantity
+    }
+    repair_parts {
+        bigint id PK
+        bigint repair_id FK
+        bigint part_id FK
+        int quantity_used
+    }
+```
+
+Things to know about the schema:
+
+- Foreign keys are declared with `constrained()` and no cascade rules, so the database refuses to delete a user, vehicle or part that is still referenced.
+- Nothing at database level limits a request to one diagnostic or one repair. The UI flow creates one of each.
+- Eloquent relations are defined for `User` (vehicles, serviceRequests), `Vehicle`, `ServiceRequest` (user, vehicle, serviser), `Diagnostic`, `Repair`, `RepairPart` and `Part`. `ServiceRequest` has no `diagnostics()` or `repairs()` relation.
+- `DatabaseSeeder` creates demo data: 5 users, 4 vehicles, 5 parts, 6 service requests, 4 diagnostics, 2 repairs and 3 repair-part rows.
+
+### Request status lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> zakazano : client books a service
+    zakazano --> zavrsena_dijagnostika : technician saves a diagnostic and is assigned
+    zavrsena_dijagnostika --> zavrseno : technician saves a repair and stock is decremented
+    zavrseno --> [*]
+```
+
+The `status` enum also contains `u_popravci` (in repair), but no code path sets it. The status names are the ones in the migration; `draft.yaml` still lists an older set.
+
 <!-- NEXT -->
 
 ## Author
