@@ -384,7 +384,45 @@ Its purpose is to keep the free Render instance awake during the day and to keep
 - `nixpacks.toml` is left over from an earlier Railway deployment. Render builds from the Dockerfile.
 - `bootstrap/app.php` calls `trustProxies(at: '*')` so that Laravel generates HTTPS URLs behind Render's proxy.
 
-<!-- NEXT -->
+## Key technical decisions and trade-offs
+
+- **Server-rendered Blade instead of an SPA and API.** The whole workflow is forms and lists, so Blade keeps the code small. The cost is that there is no API to reuse from another client.
+- **Role as an enum on `users` plus one middleware.** `role:klijent,serviser,administrator` on route groups is easy to read and audit. It is coarse: there are no per-record policies, which is why the ownership gaps listed below exist.
+- **Scaffolded with Blueprint, then edited by hand.** `draft.yaml` produced the models, migrations, factories, Form Requests and tests. The controllers were later written with inline validation, which left the generated Form Requests, factories and tests behind.
+- **Stock is decremented when a repair is saved.** Simple and visible in the UI. It does not check that enough stock exists and does not run in a transaction.
+- **Boot-time migrate and seed in the container `CMD`, never blocking startup.** This avoids a separate release step on the free plan and avoids a stuck deploy when the database is down, at the price of hiding failures in the logs and resetting seeded accounts on restart.
+- **File sessions and cache in production, database-backed locally.** Fewer database round trips on a free tier. Sessions live on the container's disk, so a restart or redeploy logs everyone out, and a form opened before a restart fails with a 419 "page expired" error.
+- **Free-tier split hosting with a keep-alive ping.** Compute on Render, database on Supabase, and a scheduled workflow that keeps both active during the day, within the shared free-hour budget.
+- **`trustProxies(at: '*')`.** Needed for correct HTTPS URLs behind Render's proxy. It trusts forwarded headers from any source, which is acceptable only because the service is reachable through the platform's router.
+
+## Known limitations
+
+**Missing or not implemented**
+- PDF sealing certificates are not implemented. `repairs.pdf_path` is never written or read, and there is no PDF library. The only "PDF" feature is the Print button on the reports page, which opens the browser's print dialog.
+- Tests do not run: see [Tests](#tests). There is no continuous integration; the only workflow is the keep-alive ping.
+- Docker: the image uses PHP's built-in development server, runs as root, has no health check and no `.dockerignore`, and there is no `docker-compose.yml`. Running the image locally has not been verified.
+- Email: password reset and email verification are wired up by Breeze, but no mail transport is configured in production, and verification is not enforced.
+- Language: `lang/sr` and `lang/en` exist (128 keys each) and a `/locale/{sr|en}` route stores the choice, but no view links to that route and only 6 of the 44 Blade views use translation helpers. Flash messages are hard-coded in Serbian.
+
+**Data and reports**
+- The environments differ: MariaDB/MySQL locally, PostgreSQL in production. `ReportController` computes the average processing time with `DATEDIFF`, which exists in MySQL/MariaDB but not in SQLite (the query fails there with "no such function: DATEDIFF") and not in PostgreSQL. It has not been run against the production PostgreSQL database.
+- The "active technicians" figure on the reports page counts technicians who have created service requests (the `serviceRequests` relation uses `user_id`, the client column), not technicians who handled them. With the seeded data it shows 0 although a technician is assigned to requests.
+- The reports date range is passed to `whereBetween` as plain dates, so the end date is treated as midnight at the start of that day.
+- `draft.yaml` is out of date: it lists the status `u_dijagnostici`, while the migrations (and the code) use `zavrsena_dijagnostika`. The `u_popravci` status exists in the enum but is never set.
+
+**Authorization and integrity**
+- Any logged-in user can open any service request by ID (`ServiceRequestController@show` has no ownership check).
+- When a client books a service with an existing `vehicle_id`, the vehicle is not checked to belong to that client.
+- Saving a diagnostic or repair does not check the request's current status, so the same request can receive several diagnostics or repairs.
+- Saving a repair can take part stock below zero, and the repair, the stock update and the status change are not wrapped in a transaction.
+- Deleting a user or part that is still referenced fails at the database level (no cascade rules) and is not handled with a friendly message.
+- The seeded accounts have well-known credentials and are reset on every container start.
+
+**Housekeeping**
+- Parts of the Breeze scaffold are unused: `dashboard.blade.php`, `layouts/navigation.blade.php` and the Form Request classes in `app/Http/Requests`.
+- `resources/views/welcome.blade.php` (a marketing landing page) is not routed, because `/` redirects to `/login`.
+- `nixpacks.toml` belongs to an abandoned Railway deployment.
+- The low-stock threshold (quantity of 2 or less) is hard-coded in `DashboardController`.
 
 ## Author
 
