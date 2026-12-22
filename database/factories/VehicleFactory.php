@@ -14,8 +14,8 @@ class VehicleFactory extends Factory
     {
         return [
             'user_id' => User::factory(),
-            'registration' => fake()->word(),
-            'brand' => fake()->word(),
+            'registration' => strtoupper(fake()->unique()->bothify('??-###-??')),
+            'brand' => fake()->randomElement(['Volkswagen', 'Mercedes', 'Ford', 'Iveco']),
             'model' => fake()->word(),
         ];
     }

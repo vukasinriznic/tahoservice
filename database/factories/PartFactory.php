@@ -12,10 +12,10 @@ class PartFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
-            'code' => fake()->word(),
-            'supplier' => fake()->word(),
-            'quantity' => fake()->numberBetween(-10000, 10000),
+            'name' => fake()->words(2, true),
+            'code' => strtoupper(fake()->unique()->bothify('??-###')),
+            'supplier' => fake()->company(),
+            'quantity' => fake()->numberBetween(5, 50),
         ];
     }
 }
