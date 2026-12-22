@@ -11,6 +11,16 @@ The demo runs on free tiers. The first request after a period of inactivity can 
 - [What it does](#what-it-does)
 - [Tech stack](#tech-stack)
 - [Project structure](#project-structure)
+- [Architecture](#architecture)
+- [Data model](#data-model)
+- [Roles and permissions](#roles-and-permissions)
+- [Routes](#routes)
+- [Authentication flow](#authentication-flow)
+- [Running locally](#running-locally)
+- [Tests](#tests)
+- [Deployment](#deployment)
+- [Key technical decisions and trade-offs](#key-technical-decisions-and-trade-offs)
+- [Known limitations](#known-limitations)
 
 ## What it does
 
