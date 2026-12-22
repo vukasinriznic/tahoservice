@@ -1,161 +1,77 @@
-# 🔧 TahoServis — Tachograph Service Management System
+# TahoServis
 
-A full-stack web application for managing tachograph servicing workflows, built with **Laravel**, **Laravel Breeze** and **Laravel Blueprint**.
+Tachograph service management web application built with Laravel 12. Clients book a service for their vehicle, technicians record diagnostics and repairs (including seal number and spare parts used), and administrators manage users and parts inventory and view summary reports.
 
-![Laravel](https://img.shields.io/badge/Laravel-FF2D20?style=for-the-badge&logo=laravel&logoColor=white)
-![PHP](https://img.shields.io/badge/PHP-777BB4?style=for-the-badge&logo=php&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)
-![Blade](https://img.shields.io/badge/Blade-FF2D20?style=for-the-badge&logo=laravel&logoColor=white)
+**Live demo:** https://tahoservice.onrender.com
 
----
+The demo runs on free tiers. The first request after a period of inactivity can take up to a minute while the service wakes up, and it can be suspended temporarily when the monthly free-hour quota of the hosting account is used up.
 
-## 📋 Overview
+## Contents
 
-TahoServis is a role-based web platform that streamlines the entire tachograph servicing process — from client appointment booking to diagnostics, repairs, and automated certificate generation.
+- [What it does](#what-it-does)
+- [Tech stack](#tech-stack)
+- [Project structure](#project-structure)
 
----
+## What it does
 
-## ✨ Features
+The application is server-rendered (Blade) and has three roles, stored in `users.role`: `klijent` (client), `serviser` (technician) and `administrator`. The UI is in Serbian.
 
-### 👤 Client
-- Register and log in securely
-- Book a tachograph service appointment (vehicle, tachograph type, desired date)
-- Track service status in real time: *Scheduled → Diagnostics → Repair → Completed*
-- View full service history
+**Client**
+- Registers (self-registration always creates a client) and logs in.
+- Books a service request: picks an existing vehicle or enters a new one (registration, brand, model), chooses analog or digital tachograph, desired date, phone and an optional description.
+- Lists their own requests (status filter, 10 per page) and opens request details.
+- Edits their profile and changes their password.
 
-### 🛠️ Technician (Serviser)
-- View and manage incoming service requests
-- Run diagnostics and log results
-- Record completed repairs and parts used
-- Automatically generate a **PDF sealing certificate** upon repair completion
+**Technician**
+- Dashboard with counts of pending requests, requests in diagnostics and low-stock parts (quantity of 2 or less), plus a list of open requests.
+- Lists all requests with a status filter.
+- Records a diagnostic for a request. This sets the request status to `zavrsena_dijagnostika` and assigns the technician to it.
+- Records a repair: work done, optional seal number and the parts used. This decrements part stock and sets the status to `zavrseno`.
+- Lists diagnostics that are awaiting repair and all repairs, opens repair details, and views the parts inventory (read-only).
 
-### 🔑 Administrator
-- Full user management
-- Inventory/spare parts management (add, edit, delete)
-- Reports dashboard: total services, completed repairs, most-used parts, average processing time
-- Export reports as PDF
+**Administrator**
+- Dashboard with counts of scheduled and completed requests, low-stock parts and registered clients.
+- Creates, edits and deletes users and assigns roles.
+- Creates, edits and deletes parts (search by name or code).
+- Reports page for a date range: total requests, completed repairs, average processing time and the five most-used parts. The page has a Print button that opens the browser print dialog.
 
----
+**Not implemented:** PDF sealing certificates. The `repairs` table has a `pdf_path` column, but nothing in the code writes or reads it and there is no PDF library in `composer.json`. See [Known limitations](#known-limitations).
 
-## 🧱 Tech Stack
+## Tech stack
 
 | Layer | Technology |
 |---|---|
-| Backend | PHP 8.3, Laravel 12 |
-| Authentication | Laravel Breeze |
-| Database | PostgreSQL |
-| Frontend | Blade Templates, HTML, CSS |
-| PDF Generation | Laravel PDF (DomPDF) |
-| Deployment | Docker, Render.com |
-| Dev Environment | XAMPP, Visual Studio Code |
+| Language | PHP `^8.2` (`composer.json`); the Docker image uses PHP 8.3 |
+| Framework | Laravel 12 |
+| Authentication | Laravel Breeze controllers and routes (session-based) with custom login and register views |
+| Persistence | Eloquent ORM. PostgreSQL in production, MariaDB/MySQL by default locally (`.env.example`), in-memory SQLite for tests |
+| Frontend | Blade templates with hand-written CSS inside the layouts. Vite, Tailwind 3 and Alpine.js come from the Breeze scaffold and are used only by the Breeze guest-layout pages (password reset screens) |
+| Scaffolding | Laravel Blueprint (`draft.yaml`) generated the first models, migrations, factories and tests |
+| Hosting | Render (Docker web service, free plan) and Supabase (PostgreSQL, free plan) |
+| CI/CD | None. The only workflow is a scheduled keep-alive ping, see [Deployment](#deployment) |
 
----
-
-## 🗄️ Database
-
-Managed via **phpMyAdmin (XAMPP)**. Key tables:
-
-- `users` — clients, technicians, admins (role-based)
-- `appointments` — service bookings
-- `diagnostics` — diagnostic records per appointment
-- `repairs` — repair logs with parts used
-- `parts` (zalihe) — spare parts inventory
-- `certificates` — sealing certificate records
-
----
-
-## 🖥️ Screens
-
-The application includes **14 screens**:
-
-1. Login
-2. Registration (Client)
-3. Client Dashboard
-4. Technician Dashboard
-5. Admin Dashboard
-6. Book a Service (Client)
-7. My Services / History (Client)
-8. Service Requests (Technician)
-9. Diagnostics Screen (Technician)
-10. Repair Log Screen (Technician)
-11. Inventory Management (Admin/Technician)
-12. Add Inventory Item
-13. Edit Inventory Item
-14. Reports & Analytics (Admin)
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-- PHP >= 8.1
-- Composer
-- XAMPP (MySQL + Apache)
-- Node.js & npm
-
-### Installation
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/vukasinriznic/tahoservis.git
-cd tahoservis
-
-# 2. Install PHP dependencies
-composer install
-
-# 3. Install Node dependencies
-npm install && npm run dev
-
-# 4. Set up environment
-cp .env.example .env
-php artisan key:generate
-
-# 5. Configure your .env database connection
-DB_DATABASE=tahoservis
-DB_USERNAME=root
-DB_PASSWORD=
-
-# 6. Run migrations
-php artisan migrate
-
-# 7. Seed the database (optional)
-php artisan db:seed
-
-# 8. Start the development server
-php artisan serve
-```
-
-Then open [http://localhost:8000](http://localhost:8000) in your browser.
-
----
-
-## 📁 Project Structure
+## Project structure
 
 ```
-tahoservis/
-├── app/
-│   ├── Http/Controllers/
-│   └── Models/
-├── database/
-│   ├── migrations/
-│   └── seeders/
-├── resources/
-│   └── views/          # Blade templates (14 screens)
-├── routes/
-│   └── web.php
-└── .env.example
+app/Http/Controllers/     Resource-style controllers and the Breeze auth controllers
+app/Http/Middleware/      CheckRole (role gate), SetLocale (sr/en from session)
+app/Http/Requests/        Form Requests generated by Blueprint (not used by the controllers)
+app/Models/               User, Vehicle, ServiceRequest, Diagnostic, Repair, Part, RepairPart
+bootstrap/app.php         Routing, middleware alias "role", trusted proxies
+database/                 Migrations, factories, DatabaseSeeder
+lang/{sr,en}/app.php      Translation strings
+resources/views/          Blade views (layouts/app.blade.php is the main layout)
+routes/web.php            Application routes (routes/auth.php holds the Breeze ones)
+tests/                    PHPUnit tests, see "Tests"
+Dockerfile, render.yaml   Render deployment
+nixpacks.toml             Left over from an earlier Railway deployment, not used by Render
+draft.yaml                Blueprint draft (out of date, see Known limitations)
+.github/workflows/        keep-alive.yml
 ```
 
-## 🔗 Live Site
+<!-- NEXT -->
 
-👉 [View Live Site](https://tahoservice.onrender.com)
-
----
-
-## ❗ Note
-If you want to test app you can register as a client and then login. To login as servicer you shoud enter email: serviser@tahoservis.com and password: password123 and to login as admin you should enter email: admin@tahoservis.com and password123.
-
-## 👤 Author
+## Author
 
 **Vukašin Riznić**
 [github.com/vukasinriznic](https://github.com/vukasinriznic)
