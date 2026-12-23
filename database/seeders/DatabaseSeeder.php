@@ -41,11 +41,11 @@ class DatabaseSeeder extends Seeder
             'role'     => 'serviser',
         ]);
 
-        User::updateOrCreate(['email' => 'dimi@gmail.com'], [
-            'name'     => 'Dimitrije',
-            'surname'  => 'Riznic',
+        User::updateOrCreate(['email' => 'serviser2@tahoservis.com'], [
+            'name'     => 'Petar',
+            'surname'  => 'Petrović',
             'password' => Hash::make('password123'),
-            'phone'    => '+381 233 5592',
+            'phone'    => '+381 60 444 5566',
             'role'     => 'serviser',
         ]);
 
