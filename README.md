@@ -189,7 +189,7 @@ erDiagram
 Things to know about the schema:
 
 - Foreign keys are declared with `constrained()` and no cascade rules, so the database refuses to delete a user, vehicle or part that is still referenced.
-- Nothing at database level limits a request to one diagnostic or one repair. `RepairController` only accepts a repair for a request in `zavrsena_dijagnostika` and then moves it to `zavrseno`, so in practice a request gets one repair. Diagnostics have no such check.
+- Nothing at database level limits a request to one diagnostic or one repair. `RepairController` only accepts a repair for a request in `zavrsena_dijagnostika` and then moves it to `zavrseno`, so in practice a request gets one repair. Diagnostics are guarded in the same way: `DiagnosticController` only accepts one for a request in `zakazano`, which it then moves to `zavrsena_dijagnostika`.
 - Eloquent relations are defined for `User` (vehicles, serviceRequests, assignedServiceRequests), `Vehicle`, `ServiceRequest` (user, vehicle, serviser), `Diagnostic`, `Repair`, `RepairPart` and `Part`. `ServiceRequest` has no `diagnostics()` or `repairs()` relation.
 - `DatabaseSeeder` creates demo data: 5 users, 4 vehicles, 5 parts, 6 service requests, 4 diagnostics, 2 repairs and 3 repair-part rows.
 
@@ -294,7 +294,7 @@ sequenceDiagram
 
 ## Demo accounts
 
-The seeder creates five accounts (two more are a second client and a second technician); these three are the ones to use, on the live demo and on a freshly seeded local database:
+The seeder creates five accounts (the other two are a second client and a second technician, `serviser2@tahoservis.com`); these three are the ones to use, on the live demo and on a freshly seeded local database:
 
 | Role | Email | Password |
 |---|---|---|
@@ -348,14 +348,16 @@ To try the application without a database server, create an empty file, set `DB_
 php artisan test
 ```
 
-All 85 tests pass (297 assertions, about 10 seconds), measured on PHP 8.2.12 with PHPUnit 11.5. They use an in-memory SQLite database (`phpunit.xml`), so they do not touch your local database. They need the `.env` and `APP_KEY` from the [Running locally](#running-locally) steps (without a `.env` file `artisan test` prints a warning for every test), but not an `npm run build`: the test base class disables Vite.
+All 91 tests pass (323 assertions, about 10 seconds), measured on PHP 8.2.12 with PHPUnit 11.5. They use an in-memory SQLite database (`phpunit.xml`), so they do not touch your local database. They need the `.env` and `APP_KEY` from the [Running locally](#running-locally) steps (without a `.env` file `artisan test` prints a warning for every test), but not an `npm run build`: the test base class disables Vite.
 
 | File | Tests | What it covers |
 |---|---|---|
 | `RoleAccessTest` | 17 | Every role against 15 pages (guest redirect, 200 or 403), plus technician and client attempts at admin and technician actions |
 | `ServiceRequestAccessTest` | 5 | A client opens only their own request, staff open any, the client list is filtered |
 | `ServiceRequestBookingTest` | 5 | Booking with an own, foreign, missing or new vehicle; only clients can book |
-| `DiagnosticWorkflowTest` | 3 | Saving a diagnostic assigns the technician and sets the status; validation; the diagnostics list |
+| `DiagnosticWorkflowTest` | 6 | Saving a diagnostic assigns the technician and sets the status; rejected unless the request is `zakazano`; validation; the diagnostics list |
+| `ClientDashboardTest` | 1 | Active and completed counts on the client dashboard |
+| `SeederTest` | 2 | One demo account per role, the second technician, no non-demo accounts |
 | `RepairWorkflowTest` | 8 | Stock decrement, rollback of the whole repair on insufficient stock, status precondition, no second repair, role restriction |
 | `ReportTest` | 6 | Average processing time, completed and total counts, active technicians by `serviser_id`, most-used parts, admin only |
 | `PartManagementTest`, `UserManagementTest` | 4 + 4 | Administrator CRUD, validation (unique code, role values), search |
@@ -366,7 +368,7 @@ All 85 tests pass (297 assertions, about 10 seconds), measured on PHP 8.2.12 wit
 Limits of the suite:
 
 - It runs on SQLite only. The application runs on PostgreSQL in production and is meant for MariaDB/MySQL locally, so database-specific behaviour (for example the row locks used when saving a repair, which SQLite ignores) is not exercised. The reports page in particular should be opened once on the production database after a deploy.
-- Nothing is tested end to end in a browser, and there is no test for the Docker image, the dashboards' figures, the locale route or the seeder.
+- Nothing is tested end to end in a browser, and there is no test for the Docker image, the locale route or the technician and administrator dashboards.
 - The tests are not run automatically: the only workflow is the keep-alive ping.
 
 ## Deployment
@@ -425,8 +427,7 @@ Its purpose is to keep the free Render instance awake during the day and to keep
 - Language: `lang/sr` and `lang/en` exist (128 keys each) and a `/locale/{sr|en}` route stores the choice, but no view links to that route and only 6 of the 44 Blade views use translation helpers. Flash messages are hard-coded in Serbian.
 
 **Behaviour that is still wrong or unchecked**
-- `DashboardController@klijent` counts "active services" with the status `u_dijagnostici`, which does not exist (the real value is `zavrsena_dijagnostika`), so a client's request waiting for repair is not counted as active.
-- Saving a diagnostic does not check the request's current status, so the same request can receive several diagnostics. The diagnostic and repair forms can be opened for a request in any status; only saving a repair is checked.
+- The diagnostic and repair forms can be opened for a request in any status; only saving (a diagnostic or a repair) is checked, and a rejected save shows a validation error.
 - The "active technicians" figure on the reports page counts technicians with at least one assigned request over all time, not only in the selected date range.
 - The reports date range is passed to `whereBetween` as plain dates, so the end date is treated as midnight at the start of that day.
 - Deleting a user or part that is still referenced fails at the database level (no cascade rules) and is not handled with a friendly message.
