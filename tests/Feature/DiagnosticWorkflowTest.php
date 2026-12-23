@@ -35,6 +35,36 @@ class DiagnosticWorkflowTest extends TestCase
         ]);
     }
 
+    public static function statusesThatRejectANewDiagnostic(): array
+    {
+        return [
+            'already diagnosed' => ['zavrsena_dijagnostika'],
+            'in repair' => ['u_popravci'],
+            'completed' => ['zavrseno'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('statusesThatRejectANewDiagnostic')]
+    public function test_diagnostic_is_rejected_unless_the_request_is_booked(string $status): void
+    {
+        $technician = User::factory()->serviser()->create();
+        $other = User::factory()->serviser()->create();
+        $request = ServiceRequest::factory()->status($status)->create(['serviser_id' => $other->id]);
+
+        $this->actingAs($technician)
+            ->post(route('diagnostics.store'), [
+                'service_request_id' => $request->id,
+                'problem_description' => 'Ponovni pokušaj.',
+                'diagnostic_results' => 'Ništa novo.',
+            ])
+            ->assertSessionHasErrors('service_request_id');
+
+        $request->refresh();
+        $this->assertSame($status, $request->status);
+        $this->assertSame($other->id, $request->serviser_id);
+        $this->assertSame(0, Diagnostic::count());
+    }
+
     public function test_required_fields_are_validated(): void
     {
         $technician = User::factory()->serviser()->create();
