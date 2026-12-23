@@ -4,96 +4,102 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_profile_page_is_displayed(): void
+    public function test_profile_page_is_displayed_for_every_role(): void
     {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->get('/profile');
-
-        $response->assertOk();
+        foreach ([User::factory()->create(), User::factory()->serviser()->create(), User::factory()->administrator()->create()] as $user) {
+            $this->actingAs($user)->get(route('profile.show'))->assertOk();
+        }
     }
 
     public function test_profile_information_can_be_updated(): void
     {
         $user = User::factory()->create();
 
-        $response = $this
-            ->actingAs($user)
-            ->patch('/profile', [
-                'name' => 'Test User',
-                'email' => 'test@example.com',
-            ]);
-
-        $response
+        $this->actingAs($user)
+            ->put(route('profile.update'), [
+                'name' => 'Novo',
+                'surname' => 'Prezime',
+                'email' => 'novi@example.com',
+                'phone' => '+381 60 000 0000',
+            ])
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
+            ->assertRedirect(route('profile.show'));
 
         $user->refresh();
-
-        $this->assertSame('Test User', $user->name);
-        $this->assertSame('test@example.com', $user->email);
-        $this->assertNull($user->email_verified_at);
+        $this->assertSame('Novo', $user->name);
+        $this->assertSame('Prezime', $user->surname);
+        $this->assertSame('novi@example.com', $user->email);
     }
 
-    public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void
+    public function test_profile_update_cannot_change_the_role(): void
     {
         $user = User::factory()->create();
 
-        $response = $this
-            ->actingAs($user)
-            ->patch('/profile', [
-                'name' => 'Test User',
-                'email' => $user->email,
-            ]);
+        $this->actingAs($user)->put(route('profile.update'), [
+            'name' => $user->name,
+            'surname' => $user->surname,
+            'email' => $user->email,
+            'role' => 'administrator',
+        ]);
 
-        $response
+        $this->assertSame('klijent', $user->fresh()->role);
+    }
+
+    public function test_email_must_be_unique_but_may_stay_unchanged(): void
+    {
+        $other = User::factory()->create();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->put(route('profile.update'), ['name' => 'A', 'surname' => 'B', 'email' => $other->email])
+            ->assertSessionHasErrors('email');
+
+        $this->actingAs($user)
+            ->put(route('profile.update'), ['name' => 'A', 'surname' => 'B', 'email' => $user->email])
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_password_can_be_changed_with_the_current_password(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->put(route('profile.password'), [
+                'current_password' => 'password',
+                'password' => 'new-password',
+                'password_confirmation' => 'new-password',
+            ])
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
+            ->assertRedirect(route('profile.show'));
 
-        $this->assertNotNull($user->refresh()->email_verified_at);
+        $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
     }
 
-    public function test_user_can_delete_their_account(): void
+    public function test_wrong_current_password_is_rejected(): void
     {
         $user = User::factory()->create();
 
-        $response = $this
-            ->actingAs($user)
-            ->delete('/profile', [
-                'password' => 'password',
-            ]);
+        $this->actingAs($user)
+            ->put(route('profile.password'), [
+                'current_password' => 'wrong-password',
+                'password' => 'new-password',
+                'password_confirmation' => 'new-password',
+            ])
+            ->assertSessionHasErrors('current_password');
 
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/');
-
-        $this->assertGuest();
-        $this->assertNull($user->fresh());
+        $this->assertTrue(Hash::check('password', $user->fresh()->password));
     }
 
-    public function test_correct_password_must_be_provided_to_delete_account(): void
+    public function test_guests_cannot_reach_the_profile(): void
     {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->from('/profile')
-            ->delete('/profile', [
-                'password' => 'wrong-password',
-            ]);
-
-        $response
-            ->assertSessionHasErrorsIn('userDeletion', 'password')
-            ->assertRedirect('/profile');
-
-        $this->assertNotNull($user->fresh());
+        $this->get(route('profile.show'))->assertRedirect('/login');
+        $this->put(route('profile.update'), [])->assertRedirect('/login');
     }
 }

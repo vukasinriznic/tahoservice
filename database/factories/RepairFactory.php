@@ -14,9 +14,8 @@ class RepairFactory extends Factory
     {
         return [
             'service_request_id' => ServiceRequest::factory(),
-            'work_done' => fake()->text(),
-            'seal_number' => fake()->word(),
-            'pdf_path' => fake()->word(),
+            'work_done' => fake()->sentence(),
+            'seal_number' => strtoupper(fake()->unique()->bothify('PL-####-#####')),
         ];
     }
 }

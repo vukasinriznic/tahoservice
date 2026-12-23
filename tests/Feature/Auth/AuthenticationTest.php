@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -17,29 +18,41 @@ class AuthenticationTest extends TestCase
         $response->assertStatus(200);
     }
 
-    public function test_users_can_authenticate_using_the_login_screen(): void
+    public static function roleDashboards(): array
     {
-        $user = User::factory()->create();
+        return [
+            'client' => ['klijent', 'dashboard.klijent'],
+            'technician' => ['serviser', 'dashboard.serviser'],
+            'administrator' => ['administrator', 'dashboard.admin'],
+        ];
+    }
+
+    #[DataProvider('roleDashboards')]
+    public function test_users_are_sent_to_the_dashboard_of_their_role(string $role, string $dashboard): void
+    {
+        $user = User::factory()->create(['role' => $role]);
 
         $response = $this->post('/login', [
             'email' => $user->email,
             'password' => 'password',
         ]);
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $this->assertAuthenticatedAs($user);
+        $response->assertRedirect(route($dashboard, absolute: false));
     }
 
     public function test_users_can_not_authenticate_with_invalid_password(): void
     {
         $user = User::factory()->create();
 
-        $this->post('/login', [
+        $response = $this->from('/login')->post('/login', [
             'email' => $user->email,
             'password' => 'wrong-password',
         ]);
 
         $this->assertGuest();
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors('email');
     }
 
     public function test_users_can_logout(): void

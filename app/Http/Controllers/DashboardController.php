@@ -13,7 +13,7 @@ class DashboardController extends Controller
         $user = auth()->user();
 
         $activeServices = ServiceRequest::where('user_id', $user->id)
-            ->whereIn('status', ['zakazano', 'u_dijagnostici', 'u_popravci'])
+            ->whereIn('status', ['zakazano', 'zavrsena_dijagnostika', 'u_popravci'])
             ->count();
 
         $nextAppointment = ServiceRequest::where('user_id', $user->id)

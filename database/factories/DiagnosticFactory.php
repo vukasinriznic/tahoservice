@@ -14,9 +14,9 @@ class DiagnosticFactory extends Factory
     {
         return [
             'service_request_id' => ServiceRequest::factory(),
-            'problem_description' => fake()->text(),
-            'diagnostic_results' => fake()->text(),
-            'recommended_work' => fake()->text(),
+            'problem_description' => fake()->sentence(),
+            'diagnostic_results' => fake()->sentence(),
+            'recommended_work' => fake()->sentence(),
         ];
     }
 }

@@ -19,15 +19,18 @@ class ReportController extends Controller
         $totalServices    = $query->count();
         $completedRepairs = (clone $query)->where('status', 'zavrseno')->count();
         $activeServisers  = User::where('role', 'serviser')
-                                ->whereHas('serviceRequests')
+                                ->whereHas('assignedServiceRequests')
                                 ->count();
 
-        // Prosecno vreme obrade u danima
-        $avgDays = round(
+        // Prosecno vreme obrade u danima. Razlika se racuna u PHP-u (kalendarski
+        // dani) umesto SQL funkcijom, jer DATEDIFF postoji samo u MySQL/MariaDB.
+        $avgDays = (int) round(
             ServiceRequest::where('status', 'zavrseno')
                 ->whereBetween('created_at', [$dateFrom, $dateTo])
-                ->selectRaw('AVG(DATEDIFF(updated_at, created_at)) as avg_days')
-                ->value('avg_days') ?? 0
+                ->get(['created_at', 'updated_at'])
+                ->avg(fn ($sr) => $sr->created_at->copy()->startOfDay()
+                    ->diffInDays($sr->updated_at->copy()->startOfDay()))
+            ?? 0
         );
 
         // Najkorisceniji delovi

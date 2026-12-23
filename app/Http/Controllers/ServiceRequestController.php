@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ServiceRequest;
 use App\Models\Vehicle;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ServiceRequestController extends Controller
 {
@@ -45,6 +46,11 @@ class ServiceRequestController extends Controller
             'description'     => ['nullable', 'string'],
             'desired_date'    => ['required', 'date'],
             'phone'           => ['required', 'string'],
+            // Postojeće vozilo mora pripadati klijentu koji zakazuje servis.
+            'vehicle_id'      => [
+                'nullable',
+                Rule::exists('vehicles', 'id')->where('user_id', auth()->id()),
+            ],
         ]);
 
         // Ako je odabrano postojeće vozilo
@@ -83,6 +89,14 @@ class ServiceRequestController extends Controller
 
     public function show(ServiceRequest $serviceRequest)
     {
+        $user = auth()->user();
+
+        // Klijent sme da otvori samo svoj zahtev; serviser i administrator sve.
+        abort_unless(
+            $user->isServiser() || $user->isAdmin() || $serviceRequest->user_id === $user->id,
+            403
+        );
+
         $serviceRequest->load('vehicle', 'user', 'serviser');
         return view('service-requests.show', compact('serviceRequest'));
     }

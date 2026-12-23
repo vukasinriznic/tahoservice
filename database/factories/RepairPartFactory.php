@@ -16,7 +16,7 @@ class RepairPartFactory extends Factory
         return [
             'repair_id' => Repair::factory(),
             'part_id' => Part::factory(),
-            'quantity_used' => fake()->numberBetween(-10000, 10000),
+            'quantity_used' => fake()->numberBetween(1, 3),
         ];
     }
 }
